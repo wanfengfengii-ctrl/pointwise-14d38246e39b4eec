@@ -1,0 +1,40 @@
+{
+  "four_points": {
+    "issue": {
+      "class_id": "saturday",
+      "sheet_id": "A",
+      "points": [2, 12, 8, 20],
+      "candidates": [
+        {"name": "甲", "colors": ["red", "blue", "red", "blank"]},
+        {"name": "乙", "colors": ["blue", "red", "blank", "blue"]}
+      ]
+    },
+    "exercise_rows": ["甲", "乙"]
+  },
+  "crossed_two": {
+    "issue": {
+      "class_id": "saturday",
+      "sheet_id": "A",
+      "points": [2, 12],
+      "candidates": [
+        {"name": "甲", "colors": ["red", "blue"]},
+        {"name": "乙", "colors": ["blue", "red"]}
+      ]
+    },
+    "exercise_rows": []
+  },
+  "six_points": {
+    "issue": {
+      "class_id": "saturday",
+      "sheet_id": "A",
+      "points": [2, 6, 12, 16, 20, 28],
+      "candidates": [
+        {"name": "甲", "colors": ["blank", "blue", "blue", "blank", "red", "blue"]},
+        {"name": "乙", "colors": ["blue", "blank", "blank", "red", "blue", "blank"]},
+        {"name": "丙", "colors": ["blue", "blue", "blank", "red", "blank", "blue"]},
+        {"name": "丁", "colors": ["blue", "blue", "red", "blank", "blank", "blank"]}
+      ]
+    },
+    "exercise_rows": ["乙", "丙"]
+  }
+}
