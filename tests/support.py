@@ -246,6 +246,62 @@ def complete(day, issue, blue_kind='pin', *, class_id='saturday'):
     return day.submit(showed, 'handoff')
 
 
+def peel_demo(day):
+    """在普通班次 A 纸上办理一次完整的揭点验样并按原号查领签件。"""
+    path = Path(__file__).resolve().parents[1] / 'samples' / 'peel.json'
+    scene = json.loads(path.read_text(encoding='utf-8'))['four_points']
+    issue = scene['issue']
+    inspection_id = day.api('/peel/issue', body=issue)['inspection_id']
+    frozen = day.api('/peel/issue', query={'inspection_id': inspection_id})
+    expect(200, request(day.station, '/peel/claim', fields={'inspection_id': inspection_id}))
+    row = next(candidate for candidate in frozen['candidates']
+               if candidate['name'] == scene['exercise_rows'][0])
+    observations = []
+    while True:
+        view = expect(200, request(day.station, '/peel/view',
+                                   query={'inspection_id': inspection_id}, want_json=True))
+        if view['can_confirm']:
+            break
+        point_mm = view['allowed_points'][0]
+        expect(200, request(day.station, '/peel/select',
+                            fields={'inspection_id': inspection_id, 'point_mm': point_mm},
+                            want_json=True))
+        observed = row['colors'][frozen['points'].index(point_mm)]
+        expect(200, request(day.station, '/peel/report',
+                            fields={'inspection_id': inspection_id, 'point_mm': point_mm,
+                                    'observed': observed}, want_json=True))
+        observations.append({'point_mm': point_mm, 'observed': observed})
+    peeled_points = [item['point_mm'] for item in observations]
+    red_mm = next(point for point in frozen['points']
+                  if point not in peeled_points
+                  and row['colors'][frozen['points'].index(point)] == 'red')
+    blue_mm = next(point for point in frozen['points']
+                   if point not in peeled_points
+                   and row['colors'][frozen['points'].index(point)] == 'blue')
+    expect(200, request(day.station, '/peel/confirm',
+                        fields={'inspection_id': inspection_id, 'red_mm': red_mm,
+                                'blue_mm': blue_mm}, want_json=True))
+    accepted = expect(200, request(day.station, '/peel/handoff',
+                                   fields={'inspection_id': inspection_id}, want_json=True))
+    proof = day.seal(issue['sheet_id'])
+    readback = day.read(proof['proof_id'])
+    expected_lines = [{'color': 'red', 'paper_mm': red_mm},
+                      {'color': 'blue', 'paper_mm': blue_mm}]
+    if (readback['inspection_id'] != inspection_id or readback['lines'] != expected_lines
+            or readback['observations'] != observations
+            or accepted['receipt']['observations'] != observations):
+        raise AssertionError(f'验样演练偏差：{readback!r}')
+    return {
+        'case_id': 'peel.four_points_offline',
+        'inspection_id': inspection_id, 'permission': frozen['permission'],
+        'observations': observations, 'lines': expected_lines,
+        'proof_id': proof['proof_id'], 'receipt_id': accepted['receipt']['receipt_id'],
+        'code_paths': ['peel/engine.py', 'peel/station_flow.py', 'peel/desk_service.py',
+                       'proof/seal.py'],
+        'oracle': '甲纸 2 mm 揭起为红后只剩候选甲，留存点 8 mm 红、12 mm 蓝在相容印况中同色，确认并签样。',
+    }
+
+
 def demo():
     path = Path(__file__).resolve().parents[1] / 'samples' / 'workday.json'
     scene = json.loads(path.read_text(encoding='utf-8'))
@@ -284,6 +340,8 @@ def demo():
             'oracle': '手算 40−12＝28。固定蓝版沿旧稿 12 mm，跟版蓝版用新稿 15 mm，两张纸的红版均用新稿 10 mm。',
         }
         print('POINTWISE_SCENARIO ' + json.dumps(report, ensure_ascii=False))
+        peel_report = peel_demo(day)
+        print('POINTWISE_SCENARIO ' + json.dumps(peel_report, ensure_ascii=False))
 
 
 if __name__ == '__main__':

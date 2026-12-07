@@ -46,6 +46,22 @@ python3 -B -m bench.web --db station.sqlite3 --port 8766 --desk http://127.0.0.1
 
 无对应领取、原纸或签样时返回 404。输入或业务依据不相容返回 400。签样待齐备返回 409 并列出缺色。工位访问不到带班台时返回 503 并保留待交材料。签样和回交各自读取事务中的一致现行稿。系统处理一个工位独立核对一张试纸的工作流。
 
+## 揭点验样（PEEL.md）
+
+带班台对一张已登记原纸发行验样，冻结点位、具名候选印况和当次许可（`locked` 锁定检查计划、`self` 工位逐步自选安全点，缺省 `both` 两者同开）。发行时递归验证每条可能读数分支仍能完成签样，无路可签返回 409 并说明原因。工位领取后可断联选点、报读、确认，重开按发行号续办；待报点未报前不能换点，不相容读数返回 409 且不推进。只有同一对未揭点在所有相容印况中分别恒为红、蓝时才能确认。
+
+| 服务 | 方法与路径 | 请求字段与结果 |
+| --- | --- | --- |
+| 带班 | `POST /peel/issue` | `class_id`、`sheet_id`、`points`、`candidates`（含 `name`、`colors`），可选 `permission`，返回 `inspection_id` |
+| 带班 | `GET /peel/issue` | 凭 `inspection_id` 领冻结材料，含候选表、许可与锁定计划 |
+| 带班 | `POST /peel/handoff` | 独立核收验样批，按原纸、发行号、实读顺序和确认点对核对；同批同内容复领首执，其余冲突 409 |
+| 带班 | `GET /peel/admission` | 凭 `inspection_id` 查核收原执 |
+| 工位 | `POST /peel/claim`、`GET /peel/view` | 联机领取（重领不清记录）；视图给 `allowed_points`、`pending_point`、有序 `observations` 与可办动作 |
+| 工位 | `POST /peel/select`、`POST /peel/report` | 选点成为待报点；报读 `point_mm`、`observed`（`red`/`blue`/`blank`） |
+| 工位 | `POST /peel/confirm`、`POST /peel/handoff` | 确认 `red_mm`、`blue_mm` 后回交固定实读和点对 |
+
+有验样发行的原纸，普通回交与签样在验样核收前一律 409，不得绕过验样。核收后 `POST /seal` 产出验样签件，`GET /read?proof_id=…` 按原号查回固定双色位置（`lines` 内 `color`、`paper_mm`）、`inspection_id` 和有序 `observations`；普通领样和旧签件仍按原约定办理。样例输入与演练行见 `samples/peel.json`。
+
 ## 完整回归与演示
 
 ```sh

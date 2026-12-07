@@ -11,6 +11,9 @@ from handoff.receipts import find_receipt, init_receipts
 from paper.intake import check_issue_scope
 from paper.issue import init_issues, issue_material, issue_sample, load_issue
 from paper.sheets import init_sheets, register_sheet
+from peel.desk_service import admit_peel_batch, frozen_material, issue_inspection, read_admission
+from peel.desk_store import init_peel
+from peel.pages import render_issue_page
 from proof.archive import init_proof_archive, read_proof
 from proof.layout import render_proof
 from proof.seal import seal_proof
@@ -38,7 +41,13 @@ def _home():
                 + form('formal', '/formal', '核对正式结果', [CLASS, SHEET], method='get')
                 + form('receipt', '/receipt', '查原批回执', [('batch_id', '批次号')], method='get')
                 + form('seal', '/seal', '签样', [CLASS, SHEET])
-                + form('read', '/read', '按号查件', [('proof_id', '签样号')], method='get') + '</section>')
+                + form('read', '/read', '按号查件', [('proof_id', '签样号')], method='get') + '</section>'
+                '<section><h2>揭点验样</h2>'
+                + form('peel-issue', '/peel/issue', '查冻结发行',
+                       [('inspection_id', '发行号')], method='get')
+                + form('peel-admission', '/peel/admission', '查验样核收',
+                       [('inspection_id', '发行号')], method='get')
+                + '<p>发行接口沿 JSON 调用，见 PEEL.md；样例输入在 samples/peel.json。</p></section>')
 
 
 def _draft_rows(draft, differences):
@@ -70,6 +79,13 @@ def render_desk_result(route, result):
     if route == '/seal':
         missing = '、'.join(COLOR_LABELS[color] for color in result['missing'])
         return page('待签', f'<p>原纸 {esc(result["sheet_id"])} 缺少正式落点 {missing}。</p>')
+    if route == '/peel/issue' and 'points' in result:
+        return render_issue_page({'material': result})
+    if route == '/peel/admission':
+        lines = ''.join(f'<li>{COLOR_LABELS[line["color"]]} {line["paper_mm"]} mm</li>'
+                        for line in result['lines'])
+        return page('验样核收', f'<p>原执 {esc(result["receipt_id"])}　批次 {esc(result["batch_id"])}　'
+                    f'发行 {esc(result["inspection_id"])}</p><ul>{lines}</ul>')
     if route in ('/preview', '/publish', '/revision', '/current'):
         draft = result.get('draft', result)
         heading = {'/preview': '候选预览', '/publish': '已发行', '/revision': '历史修订', '/current': '现行修订'}[route]
@@ -108,6 +124,13 @@ def _read(db, route, fields):
         return formal_result(db, class_id, sheet_id)
     if route == '/read':
         return read_proof(db, fields.get('proof_id'))
+    if route == '/peel/issue':
+        return frozen_material(db, label(fields.get('inspection_id'), '发行号'))
+    if route == '/peel/admission':
+        admission = read_admission(db, label(fields.get('inspection_id'), '发行号'))
+        if admission is None:
+            raise LookupError('该验样发行尚未核收')
+        return admission
     if route == '/receipt':
         receipt = find_receipt(db, label(fields.get('batch_id'), '批次号'))
         if receipt is None:
@@ -133,6 +156,10 @@ def _post(db, route, fields):
     if route == '/issue':
         issue = issue_sample(db, class_id, sheet_id, integer(fields.get('width'), '纸宽'))
         return issue_material(db, issue)
+    if route == '/peel/issue':
+        return issue_inspection(db, fields)
+    if route == '/peel/handoff':
+        return admit_peel_batch(db, fields)
     if route == '/handoff':
         return accept_batch(db, fields)
     if route == '/seal':
@@ -142,7 +169,8 @@ def _post(db, route, fields):
 
 def make_desk_handler(db_path):
     with database(db_path) as db:
-        for initialize in (init_sheets, init_revisions, init_issues, init_bindings, init_receipts, init_proof_archive):
+        for initialize in (init_sheets, init_revisions, init_issues, init_bindings, init_receipts,
+                           init_proof_archive, init_peel):
             initialize(db)
 
     class DeskHandler(FormHandler):

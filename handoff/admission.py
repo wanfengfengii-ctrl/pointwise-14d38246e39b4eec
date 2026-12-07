@@ -4,6 +4,8 @@ from handoff.receipts import canonical, find_receipt, latest_receipt_number, sav
 from handoff.reconcile import project_bindings, reconcile_operations
 from paper.intake import verify_issue_identity
 from paper.sheets import get_sheet
+from peel.desk_store import find_sheet_inspection
+from web_support import Problem
 
 
 def formal_result(db, class_id, sheet_id):
@@ -27,6 +29,9 @@ def accept_batch(db, batch):
                                           batch.get('sheet_id'))
         except LookupError as exc:
             raise ValueError('无法核定回交原纸或领取资料') from exc
+        open_inspection = find_sheet_inspection(db, issue.class_id, issue.sheet_id)
+        if open_inspection is not None:
+            raise Problem(409, f'原纸存在未核收的验样发行 {open_inspection}，普通回交不得绕过验样')
         changes = reconcile_operations(db, issue, batch_id, batch.get('operations'))
         save_bindings(db, issue.class_id, issue.sheet_id, changes)
         sheet = get_sheet(db, issue.class_id, issue.sheet_id)
